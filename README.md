@@ -1,4 +1,4 @@
-# IAAP-2026: Sistema de Automatización de Producción de Vainilla
+# IAAP-2026: Sistema de Automatización de Producción de  Vainilla
 
 Solución de software para automatizar la producción de esencia de vainilla con POO y SOLID.
 
