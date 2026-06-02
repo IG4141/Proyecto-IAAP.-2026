@@ -4,22 +4,37 @@ Endpoints para control de producción y gestión
 Stack: FastAPI + Python
 """
 
-from fastapi import FastAPI, HTTPException, Depends, status
+from fastapi import FastAPI, HTTPException, Depends, status, WebSocket, WebSocketDisconnect
 from fastapi.responses import JSONResponse
+from fastapi.security import OAuth2PasswordBearer
+from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel
 from typing import List, Dict, Any, Optional
 from datetime import datetime
 import uuid
 
-# Importar modelos y controladores
-from models.domain_models import (
+# Importar módulo de seguridad con JWT y bcrypt
+from ..security import (
+    hash_password, verify_password, create_access_token, 
+    verify_token, AuthService
+)
+from ..database import get_db, UsuarioDB, LoteDB, ProductoDB
+from sqlalchemy.orm import Session
+
+# Importar modelos y controladores (IMPORTS RELATIVOS)
+from ..models.domain_models import (
     Usuario, RolUsuario, Lote, Producto, 
     SensorTemperaturaExterior, SensorTemperaturaInterior, SensorHumedad,
     Actuador, EstadoProceso
 )
-from controllers.proceso_controller import (
+from ..controllers.proceso_controller import (
     ProcesoControl, SensorManager, ActuadorManager, DataLogger
 )
+from ..services.data_logger_db import DataLoggerDB
+from ..websocket_manager import websocket_endpoint, manager
+
+# OAuth2 scheme para JWT
+oauth2_scheme = OAuth2PasswordBearer(tokenUrl="auth/login")
 
 # ============================================================================
 # ESQUEMAS PYDANTIC (DTOs para request/response)
@@ -91,10 +106,18 @@ app = FastAPI(
     version="1.0.0"
 )
 
+# Configurar CORS para permitir conexiones desde el frontend
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=["*"],  # En producción, especificar dominios específicos
+    allow_credentials=True,
+    allow_methods=["*"],
+    allow_headers=["*"],
+)
+
 # Variables globales (en producción usar BD)
 usuarios_db: Dict[str, Usuario] = {}
 lotes_db: Dict[str, Lote] = {}
-token_usuarios: Dict[str, str] = {}  # token → usuario_id
 
 # Instancia global del controlador
 proceso_control = ProcesoControl(
@@ -114,13 +137,14 @@ actuadores_registrados: Dict[str, Any] = {}
 # ============================================================================
 
 def verificar_token(token: str) -> str:
-    """Verifica token y retorna usuario_id"""
-    if token not in token_usuarios:
+    """Verifica token JWT y retorna usuario_id"""
+    user_id = verify_token(token)
+    if not user_id:
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
-            detail="Token inválido"
+            detail="Token inválido o expirado"
         )
-    return token_usuarios[token]
+    return user_id
 
 def verificar_permisos(usuario_id: str, accion: str) -> bool:
     """Verifica permisos del usuario para una acción"""
@@ -149,7 +173,7 @@ async def registro(user_data: UsuarioSchema):
     # Crear usuario
     nuevo_usuario = Usuario(
         username=user_data.username,
-        password_hash=hash(user_data.password),  # En producción: bcrypt
+        password_hash=hash_password(user_data.password),  # En producción: bcrypt
         rol=RolUsuario[user_data.rol.upper()],
         email=user_data.email
     )
@@ -165,27 +189,29 @@ async def registro(user_data: UsuarioSchema):
 
 
 @app.post("/auth/login")
-async def login(username: str, password: str):
+async def login(credenciales: UsuarioSchema):
     """
-    Autentica usuario y retorna token JWT
+    Autentica usuario y retorna token JWT real
     """
     usuario = next(
-        (u for u in usuarios_db.values() if u.username == username),
+        (u for u in usuarios_db.values() if u.username == credenciales.username),
         None
     )
     
-    if not usuario or hash(password) != usuario.password_hash:
+    if not usuario or not verify_password(credenciales.password, usuario.password_hash):
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="Credenciales inválidas"
         )
     
-    # Generar token (simplificado - en producción usar JWT real)
-    token = f"token-{uuid.uuid4().hex}"
-    token_usuarios[token] = usuario.id_usuario
+    # Generar token JWT real
+    access_token = create_access_token(
+        data={"sub": usuario.id_usuario, "rol": usuario.rol.value}
+    )
     
     return {
-        "access_token": token,
+        "access_token": access_token,
+        "token_type": "bearer",
         "usuario_id": usuario.id_usuario,
         "rol": usuario.rol.value
     }
@@ -362,6 +388,21 @@ async def leer_sensores(token: str):
         "lecturas": lecturas,
         "estado_actual": proceso_control.estado_actual.value
     }
+
+
+@app.post("/proceso/resetear")
+async def resetear_proceso(token: str):
+    """
+    Resetea el estado del proceso (para desarrollo)
+    """
+    usuario_id = verificar_token(token)
+    
+    # Resetear estado del controlador
+    proceso_control.procesando = False
+    proceso_control.lote_actual = None
+    proceso_control.estado_actual = EstadoProceso.ESCALDADO
+    
+    return {"mensaje": "Proceso reseteado exitosamente"}
 
 
 @app.post("/proceso/finalizar")
@@ -542,9 +583,23 @@ async def root():
             "proceso": ["/proceso/iniciar", "/proceso/estado", "/proceso/leer-sensores", "/proceso/finalizar"],
             "sensores": ["/sensores/registrar", "/sensores"],
             "reportes": ["/reportes/lote/{id_lote}", "/reportes/trazabilidad/{id_lote}"],
+            "websocket": ["/ws/{user_id}"],
             "sistema": ["/health"]
         }
     }
+
+
+# ============================================================================
+# ENDPOINT: WEBSOCKET
+# ============================================================================
+
+@app.websocket("/ws/{user_id}")
+async def websocket_endpoint_api(websocket: WebSocket, user_id: str):
+    """
+    Endpoint WebSocket para actualizaciones en tiempo real
+    Conexión: ws://localhost:8000/ws/{user_id}
+    """
+    await websocket_endpoint(websocket, user_id)
 
 
 # ============================================================================

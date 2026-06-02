@@ -5,6 +5,11 @@ Demostración de cómo usar el sistema completo
 
 from datetime import datetime
 import time
+import sys
+from pathlib import Path
+
+# Agregar la carpeta padre al path para importar módulos
+sys.path.insert(0, str(Path(__file__).parent.parent))
 
 # Importar componentes del proyecto
 from models.domain_models import (
@@ -111,9 +116,9 @@ def ejemplo_sensores_y_actuadores():
     print("="*70)
     
     # Crear sensores
-    sensor_temp_ext = SensorTemperaturaExterior(pin=A0)
-    sensor_temp_int = SensorTemperaturaInterior(pin=A1)
-    sensor_humedad = SensorHumedad(pin=A2)
+    sensor_temp_ext = SensorTemperaturaExterior(pin="A0")
+    sensor_temp_int = SensorTemperaturaInterior(pin="A1")
+    sensor_humedad = SensorHumedad(pin="A2")
     
     print(f"\n🌡️  SENSORES CREADOS:")
     print(f"  - {sensor_temp_ext}")
@@ -162,15 +167,9 @@ def ejemplo_managers():
     sensor_manager = SensorManager()
     actuador_manager = ActuadorManager()
     data_logger = DataLogger()
-    
-    print(f"\n✓ Managers creados")
-    print(f"  - SensorManager")
-    print(f"  - ActuadorManager")
-    print(f"  - DataLogger")
-    
     # Crear y registrar sensores
-    sensor_temp = SensorTemperaturaInterior(pin=A1)
-    sensor_humedad = SensorHumedad(pin=A2)
+    sensor_temp = SensorTemperaturaInterior(pin="A1")
+    sensor_humedad = SensorHumedad(pin="A2")
     
     print(f"\n📝 Registrando sensores:")
     sensor_manager.registrar_sensor(sensor_temp)
@@ -234,9 +233,9 @@ def ejemplo_controlador_proceso():
     
     # Registrar hardware
     print(f"\n🔧 Configurando hardware:")
-    sensor_temp_ext = SensorTemperaturaExterior(pin=A0)
-    sensor_temp_int = SensorTemperaturaInterior(pin=A1)
-    sensor_humedad = SensorHumedad(pin=A2)
+    sensor_temp_ext = SensorTemperaturaExterior(pin="A0")
+    sensor_temp_int = SensorTemperaturaInterior(pin="A1")
+    sensor_humedad = SensorHumedad(pin="A2")
     rele = Actuador(tipo="rele", pin=3)
     
     sensor_mgr.registrar_sensor(sensor_temp_ext)
@@ -303,9 +302,9 @@ def ejemplo_simulador_completo():
     
     # Registrar hardware
     sensores = [
-        SensorTemperaturaExterior(pin=A0),
-        SensorTemperaturaInterior(pin=A1),
-        SensorHumedad(pin=A2)
+        SensorTemperaturaExterior(pin="A0"),
+        SensorTemperaturaInterior(pin="A1"),
+        SensorHumedad(pin="A2")
     ]
     
     for sensor in sensores:

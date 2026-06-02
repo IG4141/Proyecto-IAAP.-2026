@@ -10,7 +10,7 @@ python-multipart==0.0.6
 # Autenticación & Seguridad
 python-jose[cryptography]==3.3.0
 passlib[bcrypt]==1.7.4
-PyJWT==2.8.1
+PyJWT==2.13.0
 
 # Base de Datos
 sqlalchemy==2.0.22

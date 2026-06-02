@@ -9,7 +9,7 @@ from typing import List, Dict, Any, Optional
 from enum import Enum
 import uuid
 
-from interfaces.solid_interfaces import (
+from ..interfaces.solid_interfaces import (
     ILectura, IEjecucion, IProceso, IUsuario
 )
 
