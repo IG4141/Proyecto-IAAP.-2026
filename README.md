@@ -4,6 +4,7 @@ Solución de software para automatizar la producción de esencia de vainilla con
 
 ## Instalación
 
+
 ```bash
 pip install -r requirements.txt
 ```
